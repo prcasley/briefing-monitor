@@ -1,0 +1,16 @@
+{
+  "name": "briefing-monitor",
+  "version": "1.0.0",
+  "description": "Validation and monitoring dashboard for Woodmont Industrial News Briefing filters",
+  "type": "module",
+  "scripts": {
+    "check": "npx tsx src/cli.ts",
+    "build": "npx tsx src/build-dashboard.ts",
+    "dev": "npx tsx src/cli.ts --verbose"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "tsx": "^4.7.0",
+    "typescript": "^5.3.0"
+  }
+}

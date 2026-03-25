@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Briefing Monitor - Filter Validation Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { font-family: 'Inter', system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; }
+        .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; }
+        .badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 9999px; font-size: 11px; font-weight: 600; }
+        .badge-green { background: #064e3b; color: #6ee7b7; }
+        .badge-red { background: #7f1d1d; color: #fca5a5; }
+        .badge-blue { background: #1e3a5f; color: #93c5fd; }
+        .badge-yellow { background: #713f12; color: #fde68a; }
+        .badge-gray { background: #374151; color: #9ca3af; }
+        .progress-bar { height: 8px; border-radius: 4px; background: #334155; overflow: hidden; }
+        .progress-fill { height: 100%; border-radius: 4px; transition: width 0.5s ease; }
+        .health-ring { width: 140px; height: 140px; }
+        table { width: 100%; border-collapse: collapse; }
+        th { text-align: left; padding: 10px 12px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: #94a3b8; border-bottom: 1px solid #334155; }
+        td { padding: 10px 12px; border-bottom: 1px solid #1e293b; font-size: 13px; }
+        tr:hover td { background: #1e293b; }
+        .filter-btn { padding: 6px 14px; border-radius: 8px; font-size: 12px; font-weight: 500; cursor: pointer; border: 1px solid #475569; background: transparent; color: #cbd5e1; transition: all 0.15s; }
+        .filter-btn:hover { background: #334155; }
+        .filter-btn.active { background: #3b82f6; border-color: #3b82f6; color: white; }
+        .search-input { background: #0f172a; border: 1px solid #475569; border-radius: 8px; padding: 8px 12px; color: #e2e8f0; font-size: 13px; width: 100%; }
+        .search-input:focus { outline: none; border-color: #3b82f6; }
+        .tab { padding: 8px 16px; cursor: pointer; border-bottom: 2px solid transparent; color: #94a3b8; font-size: 13px; font-weight: 500; }
+        .tab:hover { color: #e2e8f0; }
+        .tab.active { color: #3b82f6; border-bottom-color: #3b82f6; }
+        .stat-number { font-size: 28px; font-weight: 700; line-height: 1; }
+        .fade-in { animation: fadeIn 0.3s ease; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+        .flag-chip { display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 10px; margin: 1px 2px; background: #451a03; color: #fbbf24; }
+    </style>
+</head>
+<body class="min-h-screen p-4 md:p-8">
+    <div id="app" class="max-w-7xl mx-auto">
+        <div class="text-center py-8 text-gray-500">Loading report data...</div>
+    </div>
+
+    <script>
+    (async function() {
+        const app = document.getElementById('app');
+
+        // Load report
+        let report;
+        try {
+            const res = await fetch('report.json');
+            if (!res.ok) throw new Error('report.json not found - run: npx tsx src/cli.ts');
+            report = await res.json();
+        } catch (e) {
+            app.innerHTML = `
+                <div class="card p-8 text-center">
+                    <h2 class="text-xl font-bold text-red-400 mb-2">No Report Data</h2>
+                    <p class="text-gray-400">Run the CLI first to generate report.json:</p>
+                    <code class="block mt-3 p-3 bg-gray-900 rounded text-green-400 text-sm">npx tsx src/cli.ts</code>
+                </div>`;
+            return;
+        }
+
+        const s = report.summary;
+        const articles = report.articles || [];
+        const generated = new Date(report.generated);
+
+        // Health score color
+        const healthColor = report.healthScore >= 80 ? '#10b981' : report.healthScore >= 50 ? '#f59e0b' : '#ef4444';
+        const healthLabel = report.healthScore >= 80 ? 'Healthy' : report.healthScore >= 50 ? 'Needs Attention' : 'Issues Detected';
+
+        // Render
+        app.innerHTML = `
+            <!-- Header -->
+            <div class="flex items-center justify-between mb-8">
+                <div>
+                    <h1 class="text-2xl font-bold text-white">Briefing Monitor</h1>
+                    <p class="text-gray-400 text-sm mt-1">Woodmont Industrial News Briefing - Filter Validation</p>
+                </div>
+                <div class="text-right text-sm text-gray-500">
+                    <div>Generated: ${generated.toLocaleString()}</div>
+                    <div>Newest article: ${s.newestDate ? s.newestDate.split('T')[0] : 'unknown'}
+                        <span class="${s.newestDaysOld <= 1 ? 'text-green-400' : 'text-red-400'}">
+                            (${s.newestDaysOld === 0 ? 'today' : s.newestDaysOld + 'd ago'})
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Health + Stats Row -->
+            <div class="grid grid-cols-1 md:grid-cols-5 gap-4 mb-6">
+                <!-- Health Ring -->
+                <div class="card p-5 flex flex-col items-center justify-center">
+                    <svg class="health-ring" viewBox="0 0 140 140">
+                        <circle cx="70" cy="70" r="58" fill="none" stroke="#334155" stroke-width="10"/>
+                        <circle cx="70" cy="70" r="58" fill="none" stroke="${healthColor}" stroke-width="10"
+                            stroke-dasharray="${report.healthScore * 3.64} 364"
+                            stroke-linecap="round" transform="rotate(-90 70 70)"/>
+                        <text x="70" y="65" text-anchor="middle" fill="${healthColor}" font-size="32" font-weight="700">${report.healthScore}</text>
+                        <text x="70" y="82" text-anchor="middle" fill="#94a3b8" font-size="11">${healthLabel}</text>
+                    </svg>
+                </div>
+
+                <!-- Stat Cards -->
+                <div class="card p-5">
+                    <div class="text-gray-400 text-xs uppercase tracking-wider mb-2">Total Articles</div>
+                    <div class="stat-number text-white">${s.total}</div>
+                    <div class="text-gray-500 text-xs mt-1">Today: ${s.today}</div>
+                </div>
+                <div class="card p-5">
+                    <div class="text-gray-400 text-xs uppercase tracking-wider mb-2">Industrial</div>
+                    <div class="stat-number text-green-400">${s.industrial}</div>
+                    <div class="progress-bar mt-2"><div class="progress-fill bg-green-500" style="width:${s.total > 0 ? Math.round(s.industrial/s.total*100) : 0}%"></div></div>
+                    <div class="text-gray-500 text-xs mt-1">${s.total > 0 ? Math.round(s.industrial/s.total*100) : 0}% pass rate</div>
+                </div>
+                <div class="card p-5">
+                    <div class="text-gray-400 text-xs uppercase tracking-wider mb-2">Target Region</div>
+                    <div class="stat-number text-blue-400">${s.targetRegion}</div>
+                    <div class="progress-bar mt-2"><div class="progress-fill bg-blue-500" style="width:${s.total > 0 ? Math.round(s.targetRegion/s.total*100) : 0}%"></div></div>
+                    <div class="text-gray-500 text-xs mt-1">NJ/PA/FL focused</div>
+                </div>
+                <div class="card p-5">
+                    <div class="text-gray-400 text-xs uppercase tracking-wider mb-2">Flagged</div>
+                    <div class="stat-number ${s.flagged > 0 ? 'text-yellow-400' : 'text-green-400'}">${s.flagged}</div>
+                    <div class="text-gray-500 text-xs mt-1">
+                        ${s.political > 0 ? `<span class="text-red-400">${s.political} political</span> ` : ''}
+                        ${s.excludedRegion > 0 ? `<span class="text-red-400">${s.excludedRegion} excluded</span>` : ''}
+                        ${s.flagged === 0 ? '<span class="text-green-400">All clear</span>' : ''}
+                    </div>
+                </div>
+            </div>
+
+            <!-- Category Breakdown -->
+            <div class="card p-5 mb-6">
+                <h3 class="text-sm font-semibold text-gray-300 mb-3">By Category</h3>
+                <div class="grid grid-cols-2 md:grid-cols-5 gap-3" id="category-cards"></div>
+            </div>
+
+            <!-- Tabs -->
+            <div class="flex gap-1 border-b border-gray-700 mb-4" id="tabs">
+                <div class="tab active" data-tab="all">All Articles (${articles.length})</div>
+                <div class="tab" data-tab="today">Today (${s.today})</div>
+                <div class="tab" data-tab="flagged">Flagged (${s.flagged})</div>
+                <div class="tab" data-tab="nonindustrial">Non-Industrial (${s.notIndustrial})</div>
+                <div class="tab" data-tab="excluded">Excluded Region (${s.excludedRegion})</div>
+            </div>
+
+            <!-- Filters -->
+            <div class="flex flex-wrap items-center gap-3 mb-4">
+                <input type="text" class="search-input max-w-xs" placeholder="Search articles..." id="search">
+                <div class="flex gap-2" id="region-filters">
+                    <button class="filter-btn active" data-region="all">All</button>
+                    <button class="filter-btn" data-region="target">Target</button>
+                    <button class="filter-btn" data-region="national">National</button>
+                    <button class="filter-btn" data-region="excluded">Excluded</button>
+                </div>
+            </div>
+
+            <!-- Articles Table -->
+            <div class="card overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table id="articles-table">
+                        <thead>
+                            <tr>
+                                <th>Industrial</th>
+                                <th>Region</th>
+                                <th>Title</th>
+                                <th>Category</th>
+                                <th>Source</th>
+                                <th>Date</th>
+                                <th>Flags</th>
+                            </tr>
+                        </thead>
+                        <tbody id="articles-body"></tbody>
+                    </table>
+                </div>
+                <div class="p-3 text-center text-gray-500 text-xs" id="table-footer"></div>
+            </div>
+        `;
+
+        // Populate category cards
+        const catContainer = document.getElementById('category-cards');
+        for (const [cat, data] of Object.entries(report.byCategory).sort((a,b) => b[1].total - a[1].total)) {
+            const d = data;
+            catContainer.innerHTML += `
+                <div class="bg-gray-800 rounded-lg p-3">
+                    <div class="text-xs text-gray-400 capitalize">${cat}</div>
+                    <div class="text-lg font-bold text-white">${d.total}</div>
+                    <div class="flex gap-2 mt-1">
+                        <span class="badge badge-green">${d.industrial} ind</span>
+                        ${d.excluded > 0 ? `<span class="badge badge-red">${d.excluded} exc</span>` : ''}
+                    </div>
+                </div>`;
+        }
+
+        // Table rendering
+        let currentTab = 'all';
+        let currentRegion = 'all';
+        let searchQuery = '';
+
+        function getFilteredArticles() {
+            let filtered = articles;
+
+            // Tab filter
+            if (currentTab === 'today') {
+                const todayStr = new Date().toISOString().split('T')[0];
+                filtered = filtered.filter(a => a.date && a.date.startsWith(todayStr));
+            } else if (currentTab === 'flagged') {
+                filtered = filtered.filter(a => a.flags && a.flags.length > 0);
+            } else if (currentTab === 'nonindustrial') {
+                filtered = filtered.filter(a => !a.isIndustrial);
+            } else if (currentTab === 'excluded') {
+                filtered = filtered.filter(a => a.regionResult === 'excluded');
+            }
+
+            // Region filter
+            if (currentRegion !== 'all') {
+                filtered = filtered.filter(a => a.regionResult === currentRegion);
+            }
+
+            // Search
+            if (searchQuery) {
+                const q = searchQuery.toLowerCase();
+                filtered = filtered.filter(a =>
+                    (a.title || '').toLowerCase().includes(q) ||
+                    (a.source || '').toLowerCase().includes(q) ||
+                    (a.category || '').toLowerCase().includes(q) ||
+                    (a.industrialReason || '').toLowerCase().includes(q) ||
+                    (a.regionDetail || '').toLowerCase().includes(q)
+                );
+            }
+
+            return filtered;
+        }
+
+        function renderTable() {
+            const filtered = getFilteredArticles();
+            const tbody = document.getElementById('articles-body');
+            const footer = document.getElementById('table-footer');
+            const maxShow = 100;
+            const showing = filtered.slice(0, maxShow);
+
+            tbody.innerHTML = showing.map(a => {
+                const indBadge = a.isIndustrial
+                    ? '<span class="badge badge-green">PASS</span>'
+                    : '<span class="badge badge-red">FAIL</span>';
+                const regBadge = a.regionResult === 'target' ? '<span class="badge badge-green">TGT</span>'
+                    : a.regionResult === 'excluded' ? '<span class="badge badge-red">EXC</span>'
+                    : a.regionResult === 'national' ? '<span class="badge badge-blue">NAT</span>'
+                    : '<span class="badge badge-gray">?</span>';
+                const date = a.date ? a.date.split('T')[0] : '-';
+                const flags = (a.flags || []).map(f => `<span class="flag-chip">${f.substring(0, 40)}</span>`).join('');
+                const url = a.url || '#';
+                return `<tr>
+                    <td>${indBadge}<br><span class="text-gray-500" style="font-size:10px">${(a.industrialReason||'').substring(0,30)}</span></td>
+                    <td>${regBadge}<br><span class="text-gray-500" style="font-size:10px">${(a.regionDetail||'').substring(0,35)}</span></td>
+                    <td><a href="${url}" target="_blank" class="text-blue-400 hover:underline text-sm">${a.title || '(no title)'}</a></td>
+                    <td><span class="badge badge-gray">${a.category || '?'}</span></td>
+                    <td class="text-gray-400 text-xs">${a.source || '-'}</td>
+                    <td class="text-gray-400 text-xs whitespace-nowrap">${date}</td>
+                    <td>${flags || '<span class="text-gray-600">-</span>'}</td>
+                </tr>`;
+            }).join('');
+
+            footer.textContent = filtered.length > maxShow
+                ? `Showing ${maxShow} of ${filtered.length} articles`
+                : `${filtered.length} articles`;
+        }
+
+        // Tab clicks
+        document.getElementById('tabs').addEventListener('click', e => {
+            const tab = e.target.closest('.tab');
+            if (!tab) return;
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            tab.classList.add('active');
+            currentTab = tab.dataset.tab;
+            renderTable();
+        });
+
+        // Region filter clicks
+        document.getElementById('region-filters').addEventListener('click', e => {
+            const btn = e.target.closest('.filter-btn');
+            if (!btn) return;
+            document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            currentRegion = btn.dataset.region;
+            renderTable();
+        });
+
+        // Search
+        document.getElementById('search').addEventListener('input', e => {
+            searchQuery = e.target.value;
+            renderTable();
+        });
+
+        renderTable();
+    })();
+    </script>
+</body>
+</html>
