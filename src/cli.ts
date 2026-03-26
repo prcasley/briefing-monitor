@@ -12,7 +12,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { validateArticle, checkDealThreshold, type Article, type ValidationResult } from './filters.js';
+import { validateArticle, type Article, type ValidationResult } from './filters.js';
 
 // ── Config ──────────────────────────────────────────────────────────
 const args = process.argv.slice(2);
